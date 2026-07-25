@@ -1,0 +1,91 @@
+import os
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+def run_tech_stack_recommender():
+    print("====================================================")
+    print("  DECODELABS DIGITAL MATCHMAKER: TECH STACK ENGINE  ")
+    print("  Content-Based Filtering via TF-IDF & Cosine Math   ")
+    print("====================================================\n")
+
+    # 1. INGESTION & DATASET PREPARATION
+    csv_file = "raw_skills.csv"
+    
+    # Generate mock dataset if file doesn't exist locally
+    if not os.path.exists(csv_file):
+        data = {
+            "Job_Role": [
+                "Data Scientist", 
+                "DevOps Engineer", 
+                "Backend Developer", 
+                "AI Engineer", 
+                "Data Engineer"
+            ],
+            "Required_Skills": [
+                "Python SQL Machine Learning Data Analysis Statistics Pandas",
+                "AWS Docker Kubernetes CI/CD Automation Linux Cloud Computing",
+                "Java Python SQL APIs Microservices Spring Boot",
+                "Python TensorFlow PyTorch Machine Learning Neural Networks Deep Learning",
+                "Python SQL Spark Hadoop ETL Cloud Data Pipelines"
+            ]
+        }
+        df = pd.DataFrame(data)
+        df.to_csv(csv_file, index=False)
+        print(f"[Init] Created default '{csv_file}' for feature mapping.")
+    else:
+        df = pd.read_csv(csv_file)
+        print(f"[Init] Successfully loaded '{csv_file}'.")
+
+    # 2. STEP 1: INGESTION (User State)
+    # Require a minimum of 3 skills to ensure vector density and prevent user cold start
+    print("\n--- STEP 1: INGESTION ---")
+    print("Enter at least 3 skills or tech interests (e.g., Python, Cloud, Automation):")
+    
+    user_skills = []
+    for i in range(1, 4):
+        skill = input(f" Skill {i}: ").strip()
+        if skill:
+            user_skills.append(skill)
+            
+    if len(user_skills) < 3:
+        print("\n[Alert] Cold start threshold not met. Ingesting default baseline skills...")
+        user_skills = ["Python", "Cloud Computing", "Automation"]
+        
+    user_profile_query = " ".join(user_skills)
+    print(f" -> Normalized User Vector Query: '{user_profile_query}'")
+
+    # 3. VECTOR MAPPING & TF-IDF WEIGHTING
+    # Converts qualitative strings into weighted numerical space
+    vectorizer = TfidfVectorizer()
+    
+    # Combine item skills with user profile to ensure a shared vocabulary space
+    all_documents = df["Required_Skills"].tolist() + [user_profile_query]
+    tfidf_matrix = vectorizer.fit_transform(all_documents)
+
+    # Separate items matrix from user profile vector
+    item_vectors = tfidf_matrix[:-1]
+    user_vector = tfidf_matrix[-1]
+
+    # 4. STEP 2: SCORING (Similarity Logic)
+    # Calculate angular alignment score between user vector and item vectors
+    similarity_scores = cosine_similarity(user_vector, item_vectors).flatten()
+    df["Match_Score"] = similarity_scores
+
+    # 5. STEP 3: SORTING
+    # Rank roles in descending order based on cosine match scores
+    df_sorted = df.sort_values(by="Match_Score", ascending=False)
+
+    # 6. STEP 4: FILTERING (Top-N List Output)
+    # Truncate output to the Top 3 paths to eliminate choice overload
+    top_n = df_sorted.head(3)
+
+    print("\n--- DIGITAL MATCHMAKER RESULTS (TOP-3 PATHS) ---")
+    for idx, row in top_n.iterrows():
+        match_percentage = row["Match_Score"] * 100
+        print(f"Rank: {row['Job_Role']}")
+        print(f" -> Compatibility: {match_percentage:.2f}%")
+        print(f" -> Skills Profile: {row['Required_Skills']}\n")
+
+if __name__ == "__main__":
+    run_tech_stack_recommender()
